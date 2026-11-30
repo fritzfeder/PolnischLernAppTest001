@@ -80,23 +80,23 @@ Da die gesamte App aus einer einzigen, unverschlüsselten HTML-Datei (`index.htm
    * Es existieren keinerlei Drittanbieter-Server, Analytics-Skripte oder externe Bibliotheken.
 
 ---
+## 🔒 Datenschutz & Datenhaltung
 
-## 🧩 Code-Architektur (12-Module-Blueprint)
+- **100 % lokal:** Alle API-Schlüssel, gespeicherten Lektionen, Vokabeln und Einstellungen verbleiben ausschließlich im `localStorage` deines eigenen Browsers.
+- **Direkte Kommunikation:** Anfragen werden ausschließlich direkt von deinem Browser an die offiziellen API-Endpunkte (Google / ElevenLabs) gesendet. Es gibt keinen Zwischenserver.
 
-Die App ist in **12 klar getrennte HTML/CSS/JS-Module** unterteilt, um Wartung und KI-gestützte Erweiterungen ohne Token-Limits zu ermöglichen:
+---
 
-1. **Modul 1:** HTML-Grundgerüst & CSS-Design (inkl. Kasus-Farbschema).
-2. **Modul 2:** Einstellungs-UI (API-Key, Modellwahl, Sprache, Stimme, Tempo & Modus).
-3. **Modul 3:** Lese-, Audio-, Vokabel-, KI-Korrektur- & Lückentext-UI.
-4. **Modul 4:** Grammatik-Drill, Karteikarten & CSV-Import/-Export-UI.
-5. **Modul 5:** Polnisch-Kasus-Referenz & Deklinations-Nachschlagewerk (HTML).
-6. **Modul 6:** JavaScript-Basisdaten, Kasus-Tabellen & Sprachumschaltung.
-7. **Modul 7:** JavaScript-Audio-Engine (Web Speech API) & interaktive Wort-Klicks.
-8. **Modul 8:** JavaScript-Deklinations-Suche & Gemini-API-Client mit Kostenrechner.
-9. **Modul 9:** JavaScript-Prompt-Builder (inkl. Kasus-Markierungen) & Text-Renderer.
-10. **Modul 10:** JavaScript-Lückentext-Generator & Satz-Drill-Builder.
-11. **Modul 11:** JavaScript-Übungs-Checks, KI-Korrektur, Karteikarten & CSV-Sync.
-12. **Modul 12 (12A + 12B):** Aufklappbarer Offline-Trainer für Zahlen, Uhrzeiten, Daten & Preise.
+## 🛠️ Projektstruktur (Modulare Single-File-Architektur)
+
+Der Quellcode innerhalb der `index.html` ist durch HTML-Kommentare (`<!-- === MODUL X START === -->`) übersichtlich gegliedert, sodass einzelne Funktionen leicht gewartet oder erweitert werden können:
+- **Modul 1–5:** Grundlayout, CSS-Styling, Einstellungs-UI, Lese-/Grammatik-UI, Vokabel-/Karteikarten-UI und Polnisch-Spezialbereich.
+- **Modul 6–11:** Sprachdaten, Audio-Engine, Gemini-API-Client, Prompt-Builder, Übungs-Checks und Anki-CSV-Sync.
+- **Modul 12–13:** Offline-Zahlen-/Zeit-/Preis-Trainer (`0 Tokens`) sowie Verbindungs-Ampel & Cloud-TTS-Anbindung.
+- **Modul 14 (14A & 14B):** Lektions-Archiv & Verlauf (`localStorage`-Chronik mit Wiederherstellung und Löschfunktion).
+Verwende Code mit Vorsicht.
+Möchtest du in der README.md noch einen kurzen Abschnitt für GitHub Pages ergänzen (wie man die App kostenlos online hostet, um sie ohne Datei-Kopieren auf PC und iPad gleichzeitig zu öffnen)?
+KI-Antworten können Fehler enthalten. Weitere Informationen
 
 ---
 
