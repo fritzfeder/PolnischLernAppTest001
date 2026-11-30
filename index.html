@@ -1309,12 +1309,6 @@ window.addEventListener('DOMContentLoaded',()=>ntSyncLang());
   const KEY = 'sprachtrainer_lesson_archive_v1';
   let isBusy = false;
 
-  const LANGS = {
-    'pl-PL': '🇵🇱 Polnisch', 'en-GB': '🇬🇧 UK', 'en-US': '🇺🇸 US',
-    'it-IT': '🇮🇹 Italienisch', 'es-ES': '🇪🇸 Spanisch',
-    'fr-FR': '🇫🇷 Französisch', 'ro-RO': '🇷🇴 Rumänisch', 'sw-KE': '🇰🇪 Swahili'
-  };
-
   function getList() {
     try { return JSON.parse(localStorage.getItem(KEY)) || []; }
     catch { return []; }
@@ -1330,42 +1324,55 @@ window.addEventListener('DOMContentLoaded',()=>ntSyncLang());
   }
 
   function grabFromPage() {
-    const tEl = document.getElementById('lessonTitle');
-    const xEl = document.getElementById('lessonText') || document.getElementById('readingText');
-    const trEl = document.getElementById('lessonTrans') || document.getElementById('translationText');
-    const title = tEl ? tEl.textContent.trim() : '';
+    const xEl = document.getElementById('plTxt');
+    const trEl = document.getElementById('deTxt');
+    const topEl = document.getElementById('topic');
+    const lSel = document.getElementById('lang');
+    const vSel = document.getElementById('level');
+    const mSel = document.getElementById('mode');
+
     const text = xEl ? xEl.textContent.trim() : '';
-    if (!title || text.length < 15) return null;
+    if (text.length < 10) return null;
+
+    const rawTopic = topEl ? topEl.value.trim() : '';
+    const fallbackTitle = text.split(/[.!?]/).at(0).slice(0, 48) + '...';
+    const langFull = lSel ? lSel.value : 'Polnisch|pl-PL';
+    const langName = langFull.split('|').at(0);
+
     return {
-      title: title,
+      title: rawTopic || fallbackTitle,
       text: text,
-      translation: trEl ? trEl.textContent.trim() : '',
-      rawHtml: xEl ? xEl.innerHTML : ''
+      rawHtml: xEl ? xEl.innerHTML : '',
+      translation: trEl ? trEl.innerHTML : '',
+      langFull: langFull,
+      langName: langName,
+      level: vSel ? vSel.value : '-',
+      mode: mSel ? mSel.value : ''
     };
   }
 
-  function addEntry(data, manual) {
-    if (!data || !data.title || !data.text) {
-      if (manual) alert('Keine Lektion auf dem Bildschirm gefunden.');
+  function addEntry(manual) {
+    const data = grabFromPage();
+    if (!data) {
+      if (manual) alert('Aktuell ist noch kein Text im Lesefeld vorhanden.');
       return;
     }
     const list = getList();
     const top = list.at(0);
-    if (top && top.lesson && top.lesson.title === data.title && top.lesson.text === data.text) {
-      if (manual) alert('Bereits ganz oben gespeichert!');
+    if (top && top.lesson && top.lesson.text === data.text) {
+      if (manual) alert('Diese Lektion ist bereits ganz oben gespeichert!');
       return;
     }
-    const lSel = document.getElementById('lang') || document.getElementById('langSelect');
-    const vSel = document.getElementById('level') || document.getElementById('levelSelect');
     list.unshift({
       id: 'id_' + Date.now(),
       date: new Date().toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }),
-      lang: lSel ? lSel.value : 'pl-PL',
-      level: vSel ? vSel.value : '-',
+      langFull: data.langFull,
+      langName: data.langName,
+      level: data.level,
       lesson: data
     });
     saveList(list);
-    if (manual) alert('Lektion gespeichert!');
+    if (manual) alert('✅ Lektion erfolgreich im Archiv gespeichert!');
   }
 
   function drawList() {
@@ -1377,11 +1384,11 @@ window.addEventListener('DOMContentLoaded',()=>ntSyncLang());
     if (!box) return;
 
     const filter = fEl ? fEl.value : 'ALL';
-    const items = filter === 'ALL' ? list : list.filter(x => x.lang === filter);
+    const items = filter === 'ALL' ? list : list.filter(x => x.langFull === filter);
     box.innerHTML = '';
 
     if (items.length === 0) {
-      box.innerHTML = '<div style="color:#64748b;font-size:0.9rem;">Keine Lektionen gespeichert.</div>';
+      box.innerHTML = '<div style="color:#64748b;font-size:0.9rem;">Noch keine Lektionen gespeichert.</div>';
       return;
     }
 
@@ -1391,7 +1398,7 @@ window.addEventListener('DOMContentLoaded',()=>ntSyncLang());
       div.innerHTML =
         '<div class="archive-meta">' +
           '<span class="archive-title">' + esc(item.lesson.title) + '</span>' +
-          '<span class="archive-sub">' + esc(item.date) + ' · ' + (LANGS[item.lang] || item.lang) + ' · ' + esc(item.level) + '</span>' +
+          '<span class="archive-sub">📅 ' + esc(item.date) + ' · ' + esc(item.langName) + ' · ' + esc(item.level) + '</span>' +
         '</div>' +
         '<div class="archive-actions">' +
           '<button type="button" class="btn-arch-load">📖 Laden</button>' +
@@ -1400,7 +1407,7 @@ window.addEventListener('DOMContentLoaded',()=>ntSyncLang());
 
       div.querySelector('.btn-arch-load').onclick = function() { openEntry(item.id); };
       div.querySelector('.btn-arch-del').onclick = function() {
-        if (confirm('Löschen?')) saveList(getList().filter(x => x.id !== item.id));
+        if (confirm('Diese Lektion löschen?')) saveList(getList().filter(x => x.id !== item.id));
       };
       box.appendChild(div);
     });
@@ -1408,26 +1415,31 @@ window.addEventListener('DOMContentLoaded',()=>ntSyncLang());
 
   function openEntry(id) {
     const item = getList().find(x => x.id === id);
-    if (!item) return;
+    if (!item || !item.lesson) return;
     isBusy = true;
-    const lSel = document.getElementById('lang') || document.getElementById('langSelect');
-    if (lSel && item.lang) {
-      lSel.value = item.lang;
-      if (typeof window.onLangChange === 'function') window.onLangChange();
+
+    const lSel = document.getElementById('lang');
+    if (lSel && item.langFull) {
+      lSel.value = item.langFull;
+      if (typeof window.onLangChange === 'function') window.onLangChange(false);
     }
-    if (typeof window.renderLesson === 'function' && item.lesson.vocab) {
-      window.renderLesson(item.lesson);
-    } else {
-      const card = document.getElementById('lessonCard');
-      if (card) card.style.display = 'block';
-      const tEl = document.getElementById('lessonTitle');
-      const xEl = document.getElementById('lessonText') || document.getElementById('readingText');
-      const trEl = document.getElementById('lessonTrans') || document.getElementById('translationText');
-      if (tEl) tEl.textContent = item.lesson.title;
-      if (xEl) xEl.innerHTML = item.lesson.rawHtml || esc(item.lesson.text);
-      if (trEl) trEl.textContent = item.lesson.translation || '';
-    }
-    setTimeout(function() { isBusy = false; }, 500);
+    const vSel = document.getElementById('level');
+    if (vSel && item.level) vSel.value = item.level;
+
+    const topEl = document.getElementById('topic');
+    if (topEl) topEl.value = item.lesson.title;
+
+    const box = document.getElementById('lessonBox');
+    if (box) box.style.display = 'block';
+
+    const xEl = document.getElementById('plTxt');
+    if (xEl) xEl.innerHTML = item.lesson.rawHtml || esc(item.lesson.text);
+
+    const trEl = document.getElementById('deTxt');
+    if (trEl) trEl.innerHTML = item.lesson.translation || '';
+
+    if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(function() { isBusy = false; }, 600);
   }
 
   function initUI() {
@@ -1440,10 +1452,14 @@ window.addEventListener('DOMContentLoaded',()=>ntSyncLang());
       '<div class="archive-toolbar">' +
         '<select id="archLangFilter" style="padding:6px;border-radius:8px;border:1px solid #cbd5e1;">' +
           '<option value="ALL">Alle Sprachen</option>' +
-          '<option value="pl-PL">🇵🇱 Polnisch</option><option value="en-GB">🇬🇧 UK</option>' +
-          '<option value="en-US">🇺🇸 US</option><option value="it-IT">🇮🇹 Italienisch</option>' +
-          '<option value="es-ES">🇪🇸 Spanisch</option><option value="fr-FR">🇫🇷 Französisch</option>' +
-          '<option value="ro-RO">🇷🇴 Rumänisch</option><option value="sw-KE">🇰🇪 Swahili</option>' +
+          '<option value="Polnisch|pl-PL">🇵🇱 Polnisch</option>' +
+          '<option value="Britisches Englisch|en-GB">🇬🇧 Britisch Englisch</option>' +
+          '<option value="US-Englisch|en-US">🇺🇸 US-Englisch</option>' +
+          '<option value="Swahili|sw-KE">🇰🇪 Swahili</option>' +
+          '<option value="Italienisch|it-IT">🇮🇹 Italienisch</option>' +
+          '<option value="Rumänisch|ro-RO">🇷🇴 Rumänisch</option>' +
+          '<option value="Spanisch|es-ES">🇪🇸 Spanisch</option>' +
+          '<option value="Französisch|fr-FR">🇫🇷 Französisch</option>' +
         '</select>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
           '<button type="button" class="btn-arch-load" style="background:#16a34a;" id="btnSaveNow">💾 Jetzt speichern</button>' +
@@ -1452,33 +1468,26 @@ window.addEventListener('DOMContentLoaded',()=>ntSyncLang());
       '</div>' +
       '<div id="archListContainer" class="archive-list"></div>';
 
-    const first = document.querySelector('.card, section, main > div');
-    if (first && first.parentNode) first.parentNode.insertBefore(wrap, first.nextSibling);
-    else document.body.prepend(wrap);
+    const lessonBox = document.getElementById('lessonBox');
+    if (lessonBox && lessonBox.parentNode) {
+      lessonBox.parentNode.insertBefore(wrap, lessonBox);
+    } else {
+      document.body.prepend(wrap);
+    }
 
     document.getElementById('archLangFilter').onchange = drawList;
-    document.getElementById('btnSaveNow').onclick = function() {
-      addEntry(window._lastLesson || grabFromPage(), true);
-    };
+    document.getElementById('btnSaveNow').onclick = function() { addEntry(true); };
     document.getElementById('btnClearAll').onclick = function() {
       if (confirm('Alle gespeicherten Lektionen löschen?')) saveList([]);
     };
 
-    if (typeof window.renderLesson === 'function') {
-      const orig = window.renderLesson;
-      window.renderLesson = function(d) {
-        window._lastLesson = d;
-        const r = orig.call(this, d);
-        if (!isBusy) addEntry(d, false);
-        return r;
-      };
-    }
-
-    const tNode = document.getElementById('lessonTitle');
-    if (tNode) {
+    const txtNode = document.getElementById('plTxt');
+    if (txtNode) {
       new MutationObserver(function() {
-        if (!isBusy) setTimeout(function() { addEntry(window._lastLesson || grabFromPage(), false); }, 300);
-      }).observe(tNode, { childList: true, subtree: true });
+        if (!isBusy) {
+          setTimeout(function() { addEntry(false); }, 400);
+        }
+      }).observe(txtNode, { childList: true, subtree: true });
     }
 
     drawList();
@@ -1489,6 +1498,7 @@ window.addEventListener('DOMContentLoaded',()=>ntSyncLang());
 })();
 </script>
 <!-- === MODUL 14B ENDE === -->
+
 
 </body>
 </html>
