@@ -1303,217 +1303,193 @@ window.addEventListener('DOMContentLoaded',()=>ntSyncLang());
   }
 </style>
 <!-- === MODUL 14A ENDE === -->
-<!-- === MODUL 14B START (Archiv-Logik) === -->
+<!-- === MODUL 14B START === -->
 <script>
-(function initLessonArchiveModule() {
-  const ARCHIVE_KEY = 'sprachtrainer_lesson_archive_v1';
-  const MAX_ITEMS = 50;
-  let isLoadingFromArchive = false;
+(function() {
+  const KEY = 'sprachtrainer_lesson_archive_v1';
+  let isBusy = false;
 
-  const LANG_LABELS = {
-    'pl-PL': '🇵🇱 Polnisch',
-    'en-GB': '🇬🇧 Englisch (UK)',
-    'en-US': '🇺🇸 Englisch (US)',
-    'it-IT': '🇮🇹 Italienisch',
-    'es-ES': '🇪🇸 Spanisch',
-    'fr-FR': '🇫🇷 Französisch',
-    'ro-RO': '🇷🇴 Rumänisch',
-    'sw-KE': '🇰🇪 Swahili'
+  const LANGS = {
+    'pl-PL': '🇵🇱 Polnisch', 'en-GB': '🇬🇧 UK', 'en-US': '🇺🇸 US',
+    'it-IT': '🇮🇹 Italienisch', 'es-ES': '🇪🇸 Spanisch',
+    'fr-FR': '🇫🇷 Französisch', 'ro-RO': '🇷🇴 Rumänisch', 'sw-KE': '🇰🇪 Swahili'
   };
 
-  function getArchive() {
-    try {
-      return JSON.parse(localStorage.getItem(ARCHIVE_KEY)) || [];
-    } catch {
-      return [];
+  function getList() {
+    try { return JSON.parse(localStorage.getItem(KEY)) || []; }
+    catch { return []; }
+  }
+
+  function saveList(list) {
+    localStorage.setItem(KEY, JSON.stringify(list.slice(0, 50)));
+    drawList();
+  }
+
+  function esc(s) {
+    return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function grabFromPage() {
+    const tEl = document.getElementById('lessonTitle');
+    const xEl = document.getElementById('lessonText') || document.getElementById('readingText');
+    const trEl = document.getElementById('lessonTrans') || document.getElementById('translationText');
+    const title = tEl ? tEl.textContent.trim() : '';
+    const text = xEl ? xEl.textContent.trim() : '';
+    if (!title || text.length < 15) return null;
+    return {
+      title: title,
+      text: text,
+      translation: trEl ? trEl.textContent.trim() : '',
+      rawHtml: xEl ? xEl.innerHTML : ''
+    };
+  }
+
+  function addEntry(data, manual) {
+    if (!data || !data.title || !data.text) {
+      if (manual) alert('Keine Lektion auf dem Bildschirm gefunden.');
+      return;
     }
-  }
-
-  function saveArchive(list) {
-    localStorage.setItem(ARCHIVE_KEY, JSON.stringify(list.slice(0, MAX_ITEMS)));
-    renderArchiveUI();
-  }
-
-  function formatDateDE(isoString) {
-    const d = new Date(isoString);
-    const datePart = d.toLocaleDateString('de-DE', {
-      day: '2-digit', month: '2-digit', year: 'numeric'
-    });
-    const timePart = d.toLocaleTimeString('de-DE', {
-      hour: '2-digit', minute: '2-digit'
-    });
-    return `${datePart}, ${timePart} Uhr`;
-  }
-
-  function escapeHTML(str) {
-    return String(str).replace(/[&<>"']/g, m => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[m]));
-  }
-
-  function mountArchiveUI() {
-    if (document.getElementById('modul14-archive')) return;
-
-    const wrapper = document.createElement('details');
-    wrapper.id = 'modul14-archive';
-    wrapper.className = 'archive-card';
-
-    wrapper.innerHTML = `
-      <summary class="archive-summary">
-        <span>📚 Gespeicherte Lektionen (<span id="archCount">0</span>)</span>
-        <span style="font-size:0.85rem; color:#64748b;">Öffnen ▾</span>
-      </summary>
-      <div class="archive-toolbar">
-        <select id="archLangFilter" style="padding:6px 10px; border-radius:8px; border:1px solid #cbd5e1;">
-          <option value="ALL">Alle Sprachen</option>
-          <option value="pl-PL">🇵🇱 Polnisch</option>
-          <option value="en-GB">🇬🇧 Englisch (UK)</option>
-          <option value="en-US">🇺🇸 Englisch (US)</option>
-          <option value="it-IT">🇮🇹 Italienisch</option>
-          <option value="es-ES">🇪🇸 Spanisch</option>
-          <option value="fr-FR">🇫🇷 Französisch</option>
-          <option value="ro-RO">🇷🇴 Rumänisch</option>
-          <option value="sw-KE">🇰🇪 Swahili</option>
-        </select>
-        <div style="display:flex; gap:6px;">
-          <button type="button" class="btn-arch-sec" id="btnArchExport">💾 Backup</button>
-          <button type="button" class="btn-arch-del" id="btnArchClearAll">🗑️ Alle löschen</button>
-        </div>
-      </div>
-      <div id="archListContainer" class="archive-list"></div>
-    `;
-
-    const firstCard = document.querySelector('.card, section, main > div');
-    if (firstCard && firstCard.parentNode) {
-      firstCard.parentNode.insertBefore(wrapper, firstCard.nextSibling);
-    } else {
-      document.body.prepend(wrapper);
+    const list = getList();
+    const top = list.at(0);
+    if (top && top.lesson && top.lesson.title === data.title && top.lesson.text === data.text) {
+      if (manual) alert('Bereits ganz oben gespeichert!');
+      return;
     }
-
-    document.getElementById('archLangFilter').addEventListener('change', renderArchiveUI);
-    document.getElementById('btnArchExport').addEventListener('click', exportArchiveJSON);
-    document.getElementById('btnArchClearAll').addEventListener('click', () => {
-      if (confirm('Wirklich ALLE gespeicherten Lektionen löschen?')) {
-        saveArchive([]);
-      }
+    const lSel = document.getElementById('lang') || document.getElementById('langSelect');
+    const vSel = document.getElementById('level') || document.getElementById('levelSelect');
+    list.unshift({
+      id: 'id_' + Date.now(),
+      date: new Date().toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }),
+      lang: lSel ? lSel.value : 'pl-PL',
+      level: vSel ? vSel.value : '-',
+      lesson: data
     });
-
-    renderArchiveUI();
+    saveList(list);
+    if (manual) alert('Lektion gespeichert!');
   }
 
-  function renderArchiveUI() {
-    const list = getArchive();
-    const countEl = document.getElementById('archCount');
-    const container = document.getElementById('archListContainer');
-    const filter = document.getElementById('archLangFilter')?.value || 'ALL';
+  function drawList() {
+    const list = getList();
+    const cEl = document.getElementById('archCount');
+    const box = document.getElementById('archListContainer');
+    const fEl = document.getElementById('archLangFilter');
+    if (cEl) cEl.textContent = list.length;
+    if (!box) return;
 
-    if (countEl) countEl.textContent = list.length;
-    if (!container) return;
+    const filter = fEl ? fEl.value : 'ALL';
+    const items = filter === 'ALL' ? list : list.filter(x => x.lang === filter);
+    box.innerHTML = '';
 
-    const filtered = filter === 'ALL' ? list : list.filter(x => x.lang === filter);
-
-    if (filtered.length === 0) {
-      container.innerHTML = `<div style="color:#64748b; font-size:0.9rem; padding:8px 0;">
-        Noch keine Lektionen gespeichert. Neu generierte Lektionen erscheinen automatisch hier.
-      </div>`;
+    if (items.length === 0) {
+      box.innerHTML = '<div style="color:#64748b;font-size:0.9rem;">Keine Lektionen gespeichert.</div>';
       return;
     }
 
-    container.innerHTML = '';
-    filtered.forEach(item => {
-      const row = document.createElement('div');
-      row.className = 'archive-item';
-      const langName = LANG_LABELS[item.lang] || item.lang;
-      const titleText = item.lesson?.title || 'Unbenannte Lektion';
+    items.forEach(item => {
+      const div = document.createElement('div');
+      div.className = 'archive-item';
+      div.innerHTML =
+        '<div class="archive-meta">' +
+          '<span class="archive-title">' + esc(item.lesson.title) + '</span>' +
+          '<span class="archive-sub">' + esc(item.date) + ' · ' + (LANGS[item.lang] || item.lang) + ' · ' + esc(item.level) + '</span>' +
+        '</div>' +
+        '<div class="archive-actions">' +
+          '<button type="button" class="btn-arch-load">📖 Laden</button>' +
+          '<button type="button" class="btn-arch-del">✕</button>' +
+        '</div>';
 
-      row.innerHTML = `
-        <div class="archive-meta">
-          <span class="archive-title">${escapeHTML(titleText)}</span>
-          <span class="archive-sub">
-            📅 ${formatDateDE(item.createdAt)} · ${langName} · Niveau: <b>${escapeHTML(item.level || '-')}</b>
-          </span>
-        </div>
-        <div class="archive-actions">
-          <button type="button" class="btn-arch-load">📖 Laden</button>
-          <button type="button" class="btn-arch-del" title="Löschen">✕</button>
-        </div>
-      `;
-
-      row.querySelector('.btn-arch-load').addEventListener('click', () => loadLesson(item.id));
-      row.querySelector('.btn-arch-del').addEventListener('click', () => deleteLesson(item.id));
-      container.appendChild(row);
+      div.querySelector('.btn-arch-load').onclick = function() { openEntry(item.id); };
+      div.querySelector('.btn-arch-del').onclick = function() {
+        if (confirm('Löschen?')) saveList(getList().filter(x => x.id !== item.id));
+      };
+      box.appendChild(div);
     });
   }
 
-  function loadLesson(id) {
-    const entry = getArchive().find(x => x.id === id);
-    if (!entry || !entry.lesson) return;
-
-    const langSel = document.getElementById('lang') || document.getElementById('langSelect');
-    if (langSel && entry.lang) {
-      langSel.value = entry.lang;
+  function openEntry(id) {
+    const item = getList().find(x => x.id === id);
+    if (!item) return;
+    isBusy = true;
+    const lSel = document.getElementById('lang') || document.getElementById('langSelect');
+    if (lSel && item.lang) {
+      lSel.value = item.lang;
       if (typeof window.onLangChange === 'function') window.onLangChange();
     }
+    if (typeof window.renderLesson === 'function' && item.lesson.vocab) {
+      window.renderLesson(item.lesson);
+    } else {
+      const card = document.getElementById('lessonCard');
+      if (card) card.style.display = 'block';
+      const tEl = document.getElementById('lessonTitle');
+      const xEl = document.getElementById('lessonText') || document.getElementById('readingText');
+      const trEl = document.getElementById('lessonTrans') || document.getElementById('translationText');
+      if (tEl) tEl.textContent = item.lesson.title;
+      if (xEl) xEl.innerHTML = item.lesson.rawHtml || esc(item.lesson.text);
+      if (trEl) trEl.textContent = item.lesson.translation || '';
+    }
+    setTimeout(function() { isBusy = false; }, 500);
+  }
+
+  function initUI() {
+    if (document.getElementById('modul14-archive')) return;
+    const wrap = document.createElement('details');
+    wrap.id = 'modul14-archive';
+    wrap.className = 'archive-card';
+    wrap.innerHTML =
+      '<summary class="archive-summary"><span>📚 Gespeicherte Lektionen (<span id="archCount">0</span>)</span><span>Öffnen ▾</span></summary>' +
+      '<div class="archive-toolbar">' +
+        '<select id="archLangFilter" style="padding:6px;border-radius:8px;border:1px solid #cbd5e1;">' +
+          '<option value="ALL">Alle Sprachen</option>' +
+          '<option value="pl-PL">🇵🇱 Polnisch</option><option value="en-GB">🇬🇧 UK</option>' +
+          '<option value="en-US">🇺🇸 US</option><option value="it-IT">🇮🇹 Italienisch</option>' +
+          '<option value="es-ES">🇪🇸 Spanisch</option><option value="fr-FR">🇫🇷 Französisch</option>' +
+          '<option value="ro-RO">🇷🇴 Rumänisch</option><option value="sw-KE">🇰🇪 Swahili</option>' +
+        '</select>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+          '<button type="button" class="btn-arch-load" style="background:#16a34a;" id="btnSaveNow">💾 Jetzt speichern</button>' +
+          '<button type="button" class="btn-arch-del" id="btnClearAll">🗑️ Alle löschen</button>' +
+        '</div>' +
+      '</div>' +
+      '<div id="archListContainer" class="archive-list"></div>';
+
+    const first = document.querySelector('.card, section, main > div');
+    if (first && first.parentNode) first.parentNode.insertBefore(wrap, first.nextSibling);
+    else document.body.prepend(wrap);
+
+    document.getElementById('archLangFilter').onchange = drawList;
+    document.getElementById('btnSaveNow').onclick = function() {
+      addEntry(window._lastLesson || grabFromPage(), true);
+    };
+    document.getElementById('btnClearAll').onclick = function() {
+      if (confirm('Alle gespeicherten Lektionen löschen?')) saveList([]);
+    };
 
     if (typeof window.renderLesson === 'function') {
-      isLoadingFromArchive = true;
-      try {
-        window.renderLesson(entry.lesson);
-      } finally {
-        isLoadingFromArchive = false;
-      }
-      const target = document.getElementById('lessonCard') || document.getElementById('lessonTitle');
-      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const orig = window.renderLesson;
+      window.renderLesson = function(d) {
+        window._lastLesson = d;
+        const r = orig.call(this, d);
+        if (!isBusy) addEntry(d, false);
+        return r;
+      };
     }
+
+    const tNode = document.getElementById('lessonTitle');
+    if (tNode) {
+      new MutationObserver(function() {
+        if (!isBusy) setTimeout(function() { addEntry(window._lastLesson || grabFromPage(), false); }, 300);
+      }).observe(tNode, { childList: true, subtree: true });
+    }
+
+    drawList();
   }
 
-  function deleteLesson(id) {
-    if (!confirm('Diese Lektion aus dem Archiv löschen?')) return;
-    saveArchive(getArchive().filter(x => x.id !== id));
-  }
-
-  function exportArchiveJSON() {
-    const blob = new Blob([JSON.stringify(getArchive(), null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `sprachtrainer-archiv-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  window.addEventListener('DOMContentLoaded', () => {
-    mountArchiveUI();
-    if (typeof window.renderLesson !== 'function') return;
-
-    const origRender = window.renderLesson;
-    window.renderLesson = function(data, ...rest) {
-      const res = origRender.apply(this, [data, ...rest]);
-      if (!isLoadingFromArchive && data && data.title && data.text) {
-        const langVal = (document.getElementById('lang') || document.getElementById('langSelect'))?.value || '';
-        const levelVal = (document.getElementById('level') || document.getElementById('levelSelect'))?.value || '';
-        const list = getArchive();
-        const latest = list.at(0);
-        const sameTitle = latest && latest.lesson?.title === data.title;
-        const sameText = latest && latest.lesson?.text === data.text;
-
-        if (!(sameTitle && sameText)) {
-          list.unshift({
-            id: 'les_' + Date.now(),
-            createdAt: new Date().toISOString(),
-            lang: langVal,
-            level: levelVal,
-            lesson: data
-          });
-          saveArchive(list);
-        }
-      }
-      return res;
-    };
-  });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initUI);
+  else initUI();
 })();
 </script>
-<!-- === MODUL 14B ENDE === -->  
+<!-- === MODUL 14B ENDE === -->
+
 </body>
 </html>
 
